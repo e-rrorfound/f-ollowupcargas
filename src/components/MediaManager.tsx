@@ -100,7 +100,7 @@ export function MediaManager({ midias, onAtualizarMidias }: MediaManagerProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-100 transition">
+        <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-semibold hover:bg-red-100 transition">
           <ImagePlus className="w-4 h-4" />
           <span>Adicionar Fotos</span>
           <input
@@ -133,14 +133,14 @@ export function MediaManager({ midias, onAtualizarMidias }: MediaManagerProps) {
           value={tituloVideo}
           onChange={(e) => setTituloVideo(e.target.value)}
           placeholder="Título do vídeo (ex.: Carga lacrada)"
-          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
         />
         <input
           type="url"
           value={linkVideo}
           onChange={(e) => setLinkVideo(e.target.value)}
           placeholder="Cole o link do vídeo (Drive, YouTube, etc.)"
-          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-red-500"
         />
         <button
           type="submit"
@@ -162,7 +162,7 @@ export function MediaManager({ midias, onAtualizarMidias }: MediaManagerProps) {
               key={item.id}
               className={`rounded-xl border p-2.5 bg-white flex flex-col justify-between gap-2 ${
                 item.incluirNaImpressao
-                  ? "border-blue-300 ring-1 ring-blue-100"
+                  ? "border-red-300 ring-1 ring-red-100"
                   : "border-slate-200 opacity-80"
               }`}
             >
@@ -190,7 +190,7 @@ export function MediaManager({ midias, onAtualizarMidias }: MediaManagerProps) {
                         href={item.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[10px] text-blue-600 underline break-all"
+                        className="text-[10px] text-red-600 underline break-all"
                       >
                         Abrir vídeo
                       </a>
@@ -203,7 +203,7 @@ export function MediaManager({ midias, onAtualizarMidias }: MediaManagerProps) {
                   value={item.legenda || ""}
                   onChange={(e) => atualizarLegenda(item.id, e.target.value)}
                   placeholder="Legenda para o relatório..."
-                  className="mt-2 w-full px-2.5 py-1 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-2 w-full px-2.5 py-1 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
                 />
               </div>
 
@@ -213,7 +213,7 @@ export function MediaManager({ midias, onAtualizarMidias }: MediaManagerProps) {
                   onClick={() => alternarImpressao(item.id)}
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition ${
                     item.incluirNaImpressao
-                      ? "bg-blue-50 text-blue-700"
+                      ? "bg-red-50 text-red-700"
                       : "bg-slate-100 text-slate-500"
                   }`}
                   title="Definir se aparece no PDF/impressão"

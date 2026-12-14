@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { MapPin, ArrowRight, Video, Calendar, FileCheck2 } from "lucide-react";
+import React from "react";
+import { PlaySquare, Link2, QrCode } from "lucide-react";
 import { ClienteFollowUp, ConfigEmpresa, ProcessoCarga } from "../types/followup";
 
 interface FollowUpPrintSheetProps {
@@ -13,199 +13,400 @@ export function FollowUpPrintSheet({
   processo,
   configEmpresa,
 }: FollowUpPrintSheetProps) {
-  const [erroLogo, setErroLogo] = useState(false);
-
-  const fotosParaImprimir = processo.midias.filter(
+  const fotosSelecionadas = processo.midias.filter(
     (m) => m.tipo === "imagem" && m.incluirNaImpressao
   );
-
-  const videosParaImprimir = processo.midias.filter(
-    (m) => m.tipo === "video" && m.incluirNaImpressao
-  );
+  const totalFotos = processo.midias.filter((m) => m.tipo === "imagem").length;
 
   const dataEmissao = new Date().toLocaleDateString("pt-BR");
+  const corDestaque = "#F0000C";
+  const srcLogoTopo = configEmpresa.logoUrl || "/logo-alpha.png";
+  const temVideo = Boolean(processo.videoUrl && processo.videoUrl.trim());
+  const qrCodeUrl = temVideo
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=2&data=${encodeURIComponent(
+        processo.videoUrl!.trim()
+      )}`
+    : "";
+
+  const normalizar = (txt: string) =>
+    txt
+      .trim()
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const historico = processo.historicoStatus || [];
+  const ultimoEvento = historico[historico.length - 1];
+  const processoConcluido = ultimoEvento
+    ? normalizar(ultimoEvento.status) === "ENTREGUE"
+    : false;
+
+  const itensTimeline = [
+    ...historico.map((ev, index) => {
+      const isUltimo = index === historico.length - 1;
+      const isEtapaPassada = !isUltimo || processoConcluido;
+
+      const estiloBadge: React.CSSProperties = isEtapaPassada
+        ? {
+            backgroundColor: "transparent",
+            color: "#FFFFFF",
+            border: "1px solid rgba(255, 255, 255, 0.35)",
+          }
+        : {
+            backgroundColor: "#F0000C",
+            color: "#FFFFFF",
+            border: "1px solid #F0000C",
+          };
+
+      return {
+        id: ev.id,
+        dataHora: ev.dataHora,
+        status: ev.status.toUpperCase(),
+        observacao: ev.observacao,
+        estiloBadge,
+        isAtualizacaoPendente: false,
+      };
+    }),
+    ...(!processoConcluido
+      ? [
+          {
+            id: "proxima-atualizacao",
+            dataHora: "PRÓXIMO PASSO",
+            status: "ATUALIZAÇÃO",
+            observacao:
+              "Novas etapas e atualizações operacionais em acompanhamento até a entrega final.",
+            estiloBadge: {
+              backgroundColor: "#FFFFFF",
+              color: "#1B1C1C",
+              border: "1px solid #FFFFFF",
+            } as React.CSSProperties,
+            isAtualizacaoPendente: true,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div
       id="followup-print-area"
-      className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm text-slate-900 space-y-6"
+      className="bg-white text-[#1B1C1C] w-[600px] max-w-full mx-auto overflow-hidden print:w-full print:max-w-none print:mx-0 print:overflow-visible"
+      style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
-      {/* Cabeçalho com logo da empresa e identificação do follow-up */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200">
-        <div className="flex items-center gap-4">
-          {!erroLogo && configEmpresa.logoUrl ? (
+      {/* Faixa vermelha no topo da página */}
+      <div className="h-[4px] w-full bg-[#F0000C]" />
+      <div className="conteudo-print px-5 pt-3.5 pb-4 space-y-3 bg-white print:px-4 print:pt-2.5 print:pb-3 print:space-y-2.5">
+        {/* Cabeçalho: Logo da pasta public/ + "COMÉRCIO EXTERIOR" abaixo */}
+        <header className="flex items-start justify-between gap-4">
+          <div className="flex flex-col items-start">
             <img
-              src={configEmpresa.logoUrl}
-              alt={configEmpresa.nomeEmpresa}
-              onError={() => setErroLogo(true)}
-              className="h-14 w-auto max-w-[160px] object-contain"
+              src={srcLogoTopo}
+              alt={configEmpresa.nomeEmpresa || "Alpha Comércio Exterior"}
+              className="h-6 w-auto object-contain block"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.dataset.fallbackApplied) return;
+                img.dataset.fallbackApplied = "1";
+                img.src = "/logo-alpha.png";
+              }}
             />
-          ) : (
-            <div
-              className="h-12 px-4 rounded-xl flex items-center justify-center text-white font-bold text-sm"
-              style={{ backgroundColor: configEmpresa.corDestaque }}
-            >
-              {configEmpresa.nomeEmpresa}
-            </div>
-          )}
-
-          <div>
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900">
-              FOLLOW-UP DE PROCESSO
-            </h2>
-            <p className="text-xs text-slate-500">
-              {configEmpresa.nomeEmpresa} • {configEmpresa.subtitulo}
-            </p>
-          </div>
-        </div>
-
-        <div className="text-left sm:text-right text-xs text-slate-600 space-y-0.5">
-          <p className="font-bold text-slate-900">
-            Código: <span className="font-mono">{processo.codigo}</span>
-          </p>
-          <p>Emissão: {dataEmissao}</p>
-        </div>
-      </div>
-
-      {/* Dados do cliente e resumo do processo */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Dados do Cliente
-          </p>
-          <p className="text-base font-bold text-slate-900">{cliente.nome}</p>
-          <p className="text-xs text-slate-600">{cliente.empresaOuDocumento}</p>
-          <p className="text-xs text-slate-600">Contato: {cliente.contato}</p>
-          {cliente.endereco && (
-            <p className="text-xs text-slate-600">Endereço: {cliente.endereco}</p>
-          )}
-        </div>
-
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Processo & Status Atual
-            </p>
             <span
-              className="px-3 py-1 rounded-full text-xs font-bold text-white"
-              style={{ backgroundColor: configEmpresa.corDestaque }}
+              className="text-[7px] font-bold uppercase tracking-[0.08rem] text-[#4D4F50] mt-0.5"
+              style={{ marginLeft: "10px" }}
             >
-              {processo.statusAtual}
+              COMÉRCIO EXTERIOR
             </span>
           </div>
 
-          <p className="text-sm font-bold text-slate-900">{processo.titulo}</p>
+          <div className="bg-[#1B1C1C] text-white rounded-lg px-3 py-1.5 text-[10px] leading-tight shrink-0">
+            <p className="font-semibold tracking-wide">
+              DOCUMENTO: <span className="font-bold">{processo.codigo}</span>
+            </p>
+            <p className="text-[#C4C9CC]">
+              EMISSÃO:{" "}
+              <span className="text-white font-semibold">{dataEmissao}</span>
+            </p>
+            <p className="text-[#C4C9CC]">
+              STATUS:{" "}
+              <span
+                className="font-bold uppercase"
+                style={{ color: "#FF6B72" }}
+              >
+                {processo.statusAtual}
+              </span>
+            </p>
+          </div>
+        </header>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700 pt-1">
-            <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span>{processo.origem}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span>{processo.destino}</span>
+        {/* Título centralizado */}
+        <div className="text-center">
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-wide text-[#1B1C1C] uppercase leading-tight">
+            FOLLOW UP DE IMPORTAÇÃO
+          </h1>
+          <div
+            className="w-10 h-1 mx-auto mt-1 rounded-full"
+            style={{ backgroundColor: corDestaque }}
+          />
+        </div>
+
+        {/* Grade de 2 colunas fixas com os dados do processo */}
+        <section className="bg-[#F5F7F9] border border-[#E2E6EA] rounded-xl px-4 py-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[11px] print:py-2.5">
+          <div className="space-y-1.5">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                CLIENTE:
+              </p>
+              <p className="text-xs font-bold text-[#1B1C1C] leading-tight">
+                {cliente.nome}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                PROCESSO:
+              </p>
+              <p className="font-semibold text-[#1B1C1C] leading-tight">
+                {processo.codigo} / {processo.titulo}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                CLASSIFICAÇÃO:
+              </p>
+              <p className="font-medium text-[#1B1C1C] leading-tight">
+                {processo.classificacao || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                INVOICE:
+              </p>
+              <p className="font-bold text-[#1B1C1C] leading-tight">
+                {processo.invoice || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                EXPORTADOR:
+              </p>
+              <p className="font-medium text-[#1B1C1C] leading-tight">
+                {processo.exportador || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                INCOTERM:
+              </p>
+              <p className="font-semibold text-[#1B1C1C] leading-tight">
+                {processo.incoterm || "—"}
+              </p>
+            </div>
           </div>
 
-          {processo.previsaoEntrega && (
-            <div className="flex items-center gap-1.5 text-xs text-slate-600">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <span>Previsão de entrega: {processo.previsaoEntrega}</span>
+          <div className="space-y-1.5">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                MODAL:
+              </p>
+              <p className="font-bold text-[#1B1C1C] leading-tight">
+                {processo.modal || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                ORIGEM:
+              </p>
+              <p className="font-semibold text-[#1B1C1C] leading-tight">
+                {processo.origem}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                DESTINO:
+              </p>
+              <p className="font-semibold text-[#1B1C1C] leading-tight">
+                {processo.destino}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                EMBARQUE:
+              </p>
+              <p className="font-bold text-[#1B1C1C] leading-tight">
+                {processo.dataEmbarque || "—"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                CHEGADA (PREV.):
+              </p>
+              <p className="font-bold text-[#1B1C1C] leading-tight">
+                {processo.dataChegada || processo.previsaoEntrega || "—"}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Bloco escuro: STATUS DO PROCESSO */}
+        <section className="bg-[#1B1C1C] text-white rounded-xl px-4 py-3 space-y-2 print:py-2.5">
+          <div className="flex items-center gap-2 border-b border-white/15 pb-1.5">
+            <span
+              className="w-1 h-3.5 rounded-full"
+              style={{ backgroundColor: corDestaque }}
+            />
+            <h2 className="text-xs font-extrabold uppercase tracking-wider">
+              STATUS DO PROCESSO
+            </h2>
+          </div>
+
+          <div className="space-y-1.5">
+            {itensTimeline.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 text-[11px] border-b border-white/10 last:border-b-0 pb-1.5 last:pb-0"
+              >
+                <span className="font-mono text-[10px] text-[#C4C9CC] shrink-0 min-w-[96px]">
+                  {item.dataHora}
+                </span>
+
+                <span
+                  className="px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide shrink-0 min-w-[88px] text-center"
+                  style={item.estiloBadge}
+                >
+                  {item.status}
+                </span>
+
+                <p
+                  className={
+                    item.isAtualizacaoPendente
+                      ? "text-white/60 leading-snug italic"
+                      : "text-white/95 leading-snug"
+                  }
+                >
+                  {item.observacao}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Seção FOTOS: grade compacta de 3 colunas */}
+        <section className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span
+              className="w-1 h-4 rounded-full"
+              style={{ backgroundColor: corDestaque }}
+            />
+            <div>
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-[#1B1C1C] leading-tight">
+                FOTOS
+              </h2>
+              <p className="text-[10px] uppercase tracking-wider text-[#4D4F50] leading-tight">
+                REGISTRO FOTOGRÁFICO DA OPERAÇÃO ({fotosSelecionadas.length} de{" "}
+                {totalFotos} selecionadas para impressão)
+              </p>
+            </div>
+          </div>
+
+          {fotosSelecionadas.length > 0 ? (
+            <div className="grid grid-cols-3 gap-3">
+              {fotosSelecionadas.map((foto, idx) => (
+                <figure
+                  key={foto.id}
+                  className="bg-[#F5F7F9] border border-[#E2E6EA] rounded-lg overflow-hidden flex flex-col"
+                >
+                  <div className="h-32 print:h-24 bg-slate-100 overflow-hidden">
+                    <img
+                      src={foto.url}
+                      alt={foto.legenda || foto.nome}
+                      crossOrigin="anonymous"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <figcaption className="px-2 py-1.5 text-[10px] font-medium text-[#1B1C1C] leading-tight">
+                    {idx + 1}. {foto.legenda || foto.nome}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : (
+            <div className="bg-[#F5F7F9] border border-dashed border-[#C4C9CC] rounded-lg p-3 text-center text-[11px] text-[#4D4F50]">
+              Nenhuma foto marcada para impressão neste processo.
             </div>
           )}
-        </div>
-      </div>
+        </section>
 
-      {/* Histórico de atualizações / mudanças de status */}
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <FileCheck2 className="w-4 h-4 text-slate-600" />
-          <span>Histórico de Atualizações do Processo</span>
-        </div>
-
-        <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
-          {processo.historicoStatus.map((evento) => (
-            <div
-              key={evento.id}
-              className="p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-white"
-            >
-              <div>
-                <span className="inline-block text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-md mr-2">
-                  {evento.status}
-                </span>
-                <span className="text-xs text-slate-700">{evento.observacao}</span>
+        {/* Bloco LINK PARA VÍDEO + QR CODE */}
+        {temVideo && (
+          <section className="bg-[#F5F7F9] border border-[#E2E6EA] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0"
+                style={{ backgroundColor: corDestaque }}
+              >
+                <PlaySquare className="w-4 h-4" />
               </div>
-              <span className="text-[11px] font-mono text-slate-500 shrink-0">
-                {evento.dataHora}
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-[#4D4F50]">
+                  LINK PARA VÍDEO:
+                </p>
+                <a
+                  href={processo.videoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] font-semibold text-[#1B1C1C] underline break-all inline-flex items-center gap-1"
+                >
+                  <span>{processo.videoUrl}</span>
+                  <Link2 className="w-3 h-3 shrink-0" />
+                </a>
+                <p className="text-[9px] text-[#4D4F50] mt-0.5 flex items-center gap-1">
+                  <QrCode className="w-3 h-3" />
+                  <span>Aponte a câmera para o QR Code para abrir o vídeo</span>
+                </p>
+              </div>
             </div>
-          ))}
-        </div>
+
+            <div className="bg-white p-1 rounded border border-[#E2E6EA] shrink-0">
+              <img
+                src={qrCodeUrl}
+                alt="QR Code do vídeo"
+                crossOrigin="anonymous"
+                className="w-14 h-14 object-contain"
+              />
+            </div>
+          </section>
+        )}
       </div>
 
-      {/* Fotos anexadas para impressão */}
-      {fotosParaImprimir.length > 0 && (
-        <div className="space-y-2.5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Registro Fotográfico ({fotosParaImprimir.length})
-          </p>
+      {/* Linha vermelha logo acima do rodapé preto */}
+      <div className="rodape-print w-full h-[3px] bg-[#F0000C]" />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {fotosParaImprimir.map((foto) => (
-              <div
-                key={foto.id}
-                className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50"
-              >
-                <div className="aspect-[4/3] w-full bg-slate-100 overflow-hidden">
-                  <img
-                    src={foto.url}
-                    alt={foto.legenda || foto.nome}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-2.5 bg-white border-t border-slate-100">
-                  <p className="text-xs font-medium text-slate-700">
-                    {foto.legenda || foto.nome}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+      {/* Rodapé: símbolo α vermelho + escrita alpha branca */}
+      <footer className="bg-[#1B1C1C] text-white px-5 py-1.5 flex items-center justify-between gap-2 text-[10px]">
+        <span className="text-[#C4C9CC]">
+          {configEmpresa.nomeEmpresa || "Alpha Comércio Exterior"} •{" "}
+          {configEmpresa.subtitulo || "Acompanhamento de Importação"}
+        </span>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <span
+            className="text-sm font-extrabold leading-none"
+            style={{ color: "#F0000C" }}
+          >
+            α
+          </span>
+          <span className="font-extrabold tracking-tight text-white leading-none">
+            alpha
+          </span>
         </div>
-      )}
-
-      {/* Evidências em vídeo */}
-      {videosParaImprimir.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-            <Video className="w-4 h-4 text-slate-600" />
-            <span>Evidências em Vídeo</span>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-            {videosParaImprimir.map((vid) => (
-              <div
-                key={vid.id}
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs"
-              >
-                <span className="font-semibold text-slate-800">
-                  {vid.legenda || vid.nome}
-                </span>
-                {vid.url.startsWith("blob:") ? (
-                  <span className="text-slate-500">
-                    Arquivo local anexado: {vid.nome}
-                  </span>
-                ) : (
-                  <a
-                    href={vid.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-blue-700 underline break-all"
-                  >
-                    {vid.url}
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      </footer>
     </div>
   );
 }

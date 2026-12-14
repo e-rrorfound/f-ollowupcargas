@@ -1,10 +1,10 @@
 import { ClienteFollowUp, ConfigEmpresa } from "../types/followup";
 
 export const configEmpresaInicial: ConfigEmpresa = {
-  nomeEmpresa: "Kinetra Logística & Follow-up",
-  subtitulo: "Relatório Operacional e Comprovante de Status",
-  logoUrl: "/logo-empresa.png",
-  corDestaque: "#1d4ed8",
+  nomeEmpresa: "αlphα Comércio Exterior",
+  subtitulo: "Acompanhamento de Importação",
+  logoUrl: "/of-alpha.png",
+  corDestaque: "#F0000C",
 };
 
 export const clientesIniciais: ClienteFollowUp[] = [

@@ -1,251 +1,363 @@
-import React, { useState, useEffect } from "react";
-import {
-  Printer,
-  Upload,
-  RotateCcw,
-  Building2,
-  Download,
-  Copy,
-  Check,
-} from "lucide-react";
-import { ClienteFollowUp, ConfigEmpresa } from "../types/followup";
-import { configEmpresaInicial } from "../data/mockData";
-import { Topbar } from "../components/Topbar";
+import { useEffect, useState } from "react";
+import { Printer, Download, Copy, Check, Image as ImageIcon } from "lucide-react";
+import { toPng, toBlob } from "html-to-image";
+import { ClienteFollowUp, ConfigEmpresa, ProcessoCarga } from "../types/followup";
 import { FollowUpPrintSheet } from "../components/FollowUpPrintSheet";
 
 interface PrintFollowUpPageProps {
   clientes: ClienteFollowUp[];
-  configEmpresa: ConfigEmpresa;
-  onAtualizarConfigEmpresa: (novaConfig: ConfigEmpresa) => void;
+  clienteSelecionadoId?: string;
+  processoSelecionadoId?: string;
   clienteInicialId?: string;
   processoInicialId?: string;
+  onSelecionarCliente?: (id: string) => void;
+  onSelecionarProcesso?: (id: string) => void;
+  onToggleMidiaImpressao?: (midiaId: string) => void;
+  onToggleImpressaoMidia?: (
+    clienteId: string,
+    processoId: string,
+    midiaId: string
+  ) => void;
+  configEmpresa: ConfigEmpresa;
+  onAtualizarConfigEmpresa?: React.Dispatch<React.SetStateAction<ConfigEmpresa>>;
+}
+
+async function aguardarImagensCarregarem(container: HTMLElement) {
+  const imgs = Array.from(container.querySelectorAll("img"));
+  await Promise.all(
+    imgs.map(
+      (img) =>
+        new Promise<void>((resolve) => {
+          if (img.complete && img.naturalWidth > 0) {
+            resolve();
+            return;
+          }
+          const timer = setTimeout(() => resolve(), 2500);
+          img.addEventListener(
+            "load",
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true }
+          );
+          img.addEventListener(
+            "error",
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true }
+          );
+        })
+    )
+  );
+}
+
+async function capturarElementoSemCorte(elementoOriginal: HTMLElement) {
+  await aguardarImagensCarregarem(elementoOriginal);
+
+  const wrapper = document.createElement("div");
+  wrapper.style.position = "fixed";
+  wrapper.style.left = "-10000px";
+  wrapper.style.top = "0";
+  wrapper.style.width = "900px";
+  wrapper.style.backgroundColor = "#ffffff";
+  wrapper.style.zIndex = "-1";
+
+  const clone = elementoOriginal.cloneNode(true) as HTMLElement;
+  clone.style.width = "900px";
+  clone.style.maxWidth = "900px";
+  clone.style.margin = "0";
+  clone.style.boxShadow = "none";
+
+  const imgsOriginais = Array.from(elementoOriginal.querySelectorAll("img"));
+  const imgsClones = Array.from(clone.querySelectorAll("img"));
+  imgsClones.forEach((imgClone, index) => {
+    const imgOrig = imgsOriginais[index];
+    if (imgOrig?.currentSrc) {
+      imgClone.src = imgOrig.currentSrc;
+    }
+  });
+
+  wrapper.appendChild(clone);
+  document.body.appendChild(wrapper);
+
+  await aguardarImagensCarregarem(clone);
+  const largura = clone.scrollWidth || 900;
+  const altura = clone.scrollHeight;
+
+  return { wrapper, clone, largura, altura };
 }
 
 export function PrintFollowUpPage({
   clientes,
-  configEmpresa,
-  onAtualizarConfigEmpresa,
+  clienteSelecionadoId,
+  processoSelecionadoId,
   clienteInicialId,
   processoInicialId,
+  onSelecionarCliente,
+  onSelecionarProcesso,
+  onToggleMidiaImpressao,
+  onToggleImpressaoMidia,
+  configEmpresa,
 }: PrintFollowUpPageProps) {
-  const [clienteId, setClienteId] = useState<string>(
-    clienteInicialId || clientes[0]?.id || ""
-  );
-  const [processoId, setProcessoId] = useState<string>(processoInicialId || "");
-  const [mostrarConfigEmpresa, setMostrarConfigEmpresa] = useState(false);
-  const [copiadoImagem, setCopiadoImagem] = useState(false);
+  const [baixandoPng, setBaixandoPng] = useState(false);
+  const [copiandoPng, setCopiandoPng] = useState(false);
+  const [copiadoSucesso, setCopiadoSucesso] = useState(false);
+  const [erroExportacao, setErroExportacao] = useState<string | null>(null);
+
+  const idClienteProp =
+    clienteSelecionadoId || clienteInicialId || clientes[0]?.id || "";
+  const [cliIdLocal, setCliIdLocal] = useState(idClienteProp);
 
   useEffect(() => {
-    if (clienteInicialId) {
-      setClienteId(clienteInicialId);
+    if (idClienteProp) {
+      setCliIdLocal(idClienteProp);
     }
-  }, [clienteInicialId]);
+  }, [idClienteProp]);
 
-  const clienteSelecionado =
-    clientes.find((c) => c.id === clienteId) || clientes[0] || null;
+  const cliente = clientes.find((c) => c.id === cliIdLocal) || clientes[0];
+
+  const idProcessoProp =
+    processoSelecionadoId ||
+    processoInicialId ||
+    cliente?.processos[0]?.id ||
+    "";
+  const [procIdLocal, setProcIdLocal] = useState(idProcessoProp);
 
   useEffect(() => {
-    if (!clienteSelecionado) {
-      setProcessoId("");
+    const existeNoCliente = cliente?.processos.some(
+      (p) => p.id === idProcessoProp
+    );
+    if (existeNoCliente && idProcessoProp) {
+      setProcIdLocal(idProcessoProp);
+    } else if (cliente?.processos[0]) {
+      setProcIdLocal(cliente.processos[0].id);
+    }
+  }, [cliente, idProcessoProp]);
+
+  const processo: ProcessoCarga | undefined =
+    cliente?.processos.find((p) => p.id === procIdLocal) ||
+    cliente?.processos[0];
+
+  function handleSelecionarClienteChange(novoClienteId: string) {
+    setCliIdLocal(novoClienteId);
+    onSelecionarCliente?.(novoClienteId);
+
+    const found = clientes.find((c) => c.id === novoClienteId);
+    if (found?.processos[0]) {
+      setProcIdLocal(found.processos[0].id);
+      onSelecionarProcesso?.(found.processos[0].id);
+    }
+  }
+
+  function handleSelecionarProcessoChange(novoProcessoId: string) {
+    setProcIdLocal(novoProcessoId);
+    onSelecionarProcesso?.(novoProcessoId);
+  }
+
+  function handleToggleFoto(midiaId: string) {
+    if (!cliente || !processo) return;
+    if (onToggleMidiaImpressao) {
+      onToggleMidiaImpressao(midiaId);
+    } else if (onToggleImpressaoMidia) {
+      onToggleImpressaoMidia(cliente.id, processo.id, midiaId);
+    }
+  }
+
+  function handleImprimirPdf() {
+    setErroExportacao(null);
+    const elemento = document.getElementById("followup-print-area");
+    if (!elemento) {
+      window.print();
       return;
     }
-    if (
-      processoInicialId &&
-      clienteSelecionado.processos.some((p) => p.id === processoInicialId)
-    ) {
-      setProcessoId(processoInicialId);
-    } else if (
-      !clienteSelecionado.processos.some((p) => p.id === processoId)
-    ) {
-      setProcessoId(clienteSelecionado.processos[0]?.id || "");
+
+    const alturaPx = elemento.scrollHeight;
+    // Altura útil aproximada de 1 página A4 em 96dpi (~1050px)
+    const limitePaginaPx = 1040;
+    const zoomNecessario =
+      alturaPx > limitePaginaPx
+        ? Math.max(0.68, Number((limitePaginaPx / alturaPx).toFixed(2)))
+        : 1;
+
+    const zoomAnterior = (elemento.style as CSSStyleDeclaration & { zoom?: string }).zoom || "";
+    if (zoomNecessario < 1) {
+      (elemento.style as CSSStyleDeclaration & { zoom?: string }).zoom =
+        String(zoomNecessario);
     }
-  }, [clienteSelecionado, processoInicialId, processoId]);
 
-  const processoSelecionado =
-    clienteSelecionado?.processos.find((p) => p.id === processoId) ||
-    clienteSelecionado?.processos[0] ||
-    null;
-
-  function handleUploadLogo(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        onAtualizarConfigEmpresa({
-          ...configEmpresa,
-          logoUrl: reader.result,
-        });
-      }
+    const restaurarZoom = () => {
+      (elemento.style as CSSStyleDeclaration & { zoom?: string }).zoom =
+        zoomAnterior;
+      window.removeEventListener("afterprint", restaurarZoom);
     };
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  }
 
-  function handleImprimir() {
+    window.addEventListener("afterprint", restaurarZoom);
     window.print();
+    setTimeout(restaurarZoom, 1500);
   }
 
-  async function gerarCanvasFollowUp(): Promise<HTMLCanvasElement | null> {
-    if (!clienteSelecionado || !processoSelecionado) return null;
+  async function handleBaixarPng() {
+    if (!processo) return;
+    const elemento = document.getElementById("followup-print-area");
+    if (!elemento) return;
 
-    const largura = 900;
-    const eventos = processoSelecionado.historicoStatus;
-    const fotos = processoSelecionado.midias.filter(
-      (m) => m.tipo === "imagem" && m.incluirNaImpressao
-    );
-    const altura = 360 + eventos.length * 46 + fotos.length * 220;
+    setBaixandoPng(true);
+    setErroExportacao(null);
+    try {
+      await aguardarImagensCarregarem(elemento);
 
-    const canvas = document.createElement("canvas");
-    const escala = 2;
-    canvas.width = largura * escala;
-    canvas.height = altura * escala;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
+      const largura = elemento.scrollWidth;
+      const altura = elemento.scrollHeight;
 
-    ctx.scale(escala, escala);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, largura, altura);
+      const dataUrl = await toPng(elemento, {
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
+        cacheBust: true,
+        width: largura,
+        height: altura,
+        style: {
+          width: `${largura}px`,
+          maxWidth: "none",
+          margin: "0",
+        },
+      });
 
-    // Faixa superior com cor da empresa
-    ctx.fillStyle = configEmpresa.corDestaque || "#1d4ed8";
-    ctx.fillRect(0, 0, largura, 10);
-
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillText("FOLLOW-UP DE PROCESSO", 40, 50);
-
-    ctx.fillStyle = "#64748b";
-    ctx.font = "13px sans-serif";
-    ctx.fillText(
-      `${configEmpresa.nomeEmpresa} • Código: ${processoSelecionado.codigo}`,
-      40,
-      74
-    );
-
-    // Bloco cliente e rota
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillRect(40, 96, largura - 80, 108);
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.strokeRect(40, 96, largura - 80, 108);
-
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 15px sans-serif";
-    ctx.fillText(`Cliente: ${clienteSelecionado.nome}`, 58, 124);
-
-    ctx.fillStyle = "#334155";
-    ctx.font = "13px sans-serif";
-    ctx.fillText(
-      `Processo: ${processoSelecionado.titulo} | Status: ${processoSelecionado.statusAtual}`,
-      58,
-      150
-    );
-    ctx.fillText(
-      `Rota: ${processoSelecionado.origem} -> ${processoSelecionado.destino}`,
-      58,
-      176
-    );
-
-    // Histórico
-    let y = 236;
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 14px sans-serif";
-    ctx.fillText("Histórico de Atualizações", 40, y);
-    y += 24;
-
-    ctx.font = "12px sans-serif";
-    for (const ev of eventos) {
-      ctx.fillStyle = "#0f172a";
-      ctx.fillText(
-        `[${ev.status}] ${ev.observacao} (${ev.dataHora})`,
-        40,
-        y
+      const link = document.createElement("a");
+      link.download = `followup-${processo.codigo.toLowerCase()}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch {
+      setErroExportacao(
+        "Não foi possível gerar o PNG. Se houver fotos de links externos que bloqueiam imagem, envie uma foto pelo computador ou use Imprimir / PDF."
       );
-      y += 28;
+    } finally {
+      setBaixandoPng(false);
     }
-
-    // Fotos marcadas para impressão
-    for (const foto of fotos) {
-      try {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        await new Promise<void>((resolve) => {
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = foto.url;
-        });
-
-        if (img.width > 0) {
-          y += 10;
-          ctx.drawImage(img, 40, y, 240, 165);
-          ctx.fillStyle = "#334155";
-          ctx.font = "12px sans-serif";
-          ctx.fillText(foto.legenda || foto.nome, 296, y + 24);
-          y += 180;
-        }
-      } catch {
-        // Ignora imagem externa bloqueada por CORS no canvas
-      }
-    }
-
-    return canvas;
-  }
-
-  async function handleBaixarImagem() {
-    const canvas = await gerarCanvasFollowUp();
-    if (!canvas || !processoSelecionado) return;
-
-    const link = document.createElement("a");
-    link.download = `followup-${processoSelecionado.codigo}.png`;
-    link.href = canvas.toDataURL("image/png");
-    link.click();
   }
 
   async function handleCopiarImagem() {
-    const canvas = await gerarCanvasFollowUp();
-    if (!canvas || !navigator.clipboard || !window.ClipboardItem) {
-      await handleBaixarImagem();
-      return;
-    }
+    const elemento = document.getElementById("followup-print-area");
+    if (!elemento) return;
 
-    canvas.toBlob(async (blob) => {
-      if (!blob) return;
-      try {
-        await navigator.clipboard.write([
-          new ClipboardItem({ "image/png": blob }),
-        ]);
-        setCopiadoImagem(true);
-        setTimeout(() => setCopiadoImagem(false), 2500);
-      } catch {
-        await handleBaixarImagem();
+    setCopiandoPng(true);
+    setErroExportacao(null);
+    try {
+      await aguardarImagensCarregarem(elemento);
+
+      const largura = elemento.scrollWidth;
+      const altura = elemento.scrollHeight;
+
+      const blob = await toBlob(elemento, {
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
+        cacheBust: true,
+        width: largura,
+        height: altura,
+        style: {
+          width: `${largura}px`,
+          maxWidth: "none",
+          margin: "0",
+        },
+      });
+
+      if (!blob || !navigator.clipboard || typeof ClipboardItem === "undefined") {
+        throw new Error("Clipboard indisponível");
       }
-    }, "image/png");
+
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": blob }),
+      ]);
+      setCopiadoSucesso(true);
+      setTimeout(() => setCopiadoSucesso(false), 2500);
+    } catch {
+      setErroExportacao(
+        "Não foi possível copiar a imagem automaticamente neste navegador. Use 'Baixar PNG' ou 'Imprimir / PDF'."
+      );
+    } finally {
+      setCopiandoPng(false);
+    }
   }
+
+  if (!cliente || !processo) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 text-sm text-slate-600">
+        Nenhum cliente ou processo disponível para impressão.
+      </div>
+    );
+  }
+
+  const fotosDoProcesso = processo.midias.filter((m) => m.tipo === "imagem");
 
   return (
     <div className="space-y-6">
-      <Topbar
-        titulo="Follow-up & Impressão PDF"
-        subtitulo="Imprima/salve em PDF ou gere uma imagem para colar no corpo do e-mail."
-        acaoDireita={
+      <div className="no-print bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                Cliente
+              </label>
+              <select
+                value={cliente.id}
+                onChange={(e) => handleSelecionarClienteChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+              >
+                {clientes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                Processo
+              </label>
+              <select
+                value={processo.id}
+                onChange={(e) => handleSelecionarProcessoChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+              >
+                {cliente.processos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.codigo} — {p.titulo}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setMostrarConfigEmpresa((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition"
+              onClick={handleImprimirPdf}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B1C1C] text-white text-xs sm:text-sm font-semibold hover:opacity-95 transition"
             >
-              <Building2 className="w-4 h-4" />
-              <span>Logo & Empresa</span>
+              <Printer className="w-4 h-4" />
+              <span>Imprimir / PDF</span>
             </button>
 
             <button
               type="button"
-              onClick={handleCopiarImagem}
-              disabled={!clienteSelecionado || !processoSelecionado}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 transition"
+              disabled={baixandoPng}
+              onClick={handleBaixarPng}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F0000C] text-white text-xs sm:text-sm font-semibold hover:opacity-95 transition disabled:opacity-60"
             >
-              {copiadoImagem ? (
+              <Download className="w-4 h-4" />
+              <span>{baixandoPng ? "Gerando PNG..." : "Baixar PNG"}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={copiandoPng}
+              onClick={handleCopiarImagem}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs sm:text-sm font-semibold hover:bg-slate-50 transition disabled:opacity-60"
+            >
+              {copiadoSucesso ? (
                 <>
                   <Check className="w-4 h-4 text-emerald-600" />
                   <span>Imagem Copiada</span>
@@ -253,185 +365,65 @@ export function PrintFollowUpPage({
               ) : (
                 <>
                   <Copy className="w-4 h-4" />
-                  <span>Copiar Imagem</span>
+                  <span>{copiandoPng ? "Copiando..." : "Copiar Imagem"}</span>
                 </>
               )}
             </button>
-
-            <button
-              type="button"
-              onClick={handleBaixarImagem}
-              disabled={!clienteSelecionado || !processoSelecionado}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 transition"
-            >
-              <Download className="w-4 h-4" />
-              <span>Baixar PNG</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleImprimir}
-              disabled={!clienteSelecionado || !processoSelecionado}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Imprimir / PDF</span>
-            </button>
           </div>
-        }
-      />
-
-      <div className="no-print bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-            Cliente
-          </label>
-          <select
-            value={clienteSelecionado?.id || ""}
-            onChange={(e) => {
-              const novoClienteId = e.target.value;
-              setClienteId(novoClienteId);
-              const cli = clientes.find((c) => c.id === novoClienteId);
-              setProcessoId(cli?.processos[0]?.id || "");
-            }}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome} ({c.processos.length} processo(s))
-              </option>
-            ))}
-          </select>
         </div>
 
-        <div>
-          <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-            Processo do Cliente
-          </label>
-          <select
-            value={processoSelecionado?.id || ""}
-            onChange={(e) => setProcessoId(e.target.value)}
-            disabled={
-              !clienteSelecionado || clienteSelecionado.processos.length === 0
-            }
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {clienteSelecionado?.processos.length ? (
-              clienteSelecionado.processos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.codigo} — {p.titulo} ({p.statusAtual})
-                </option>
-              ))
-            ) : (
-              <option value="">Sem processos cadastrados</option>
-            )}
-          </select>
-        </div>
-      </div>
-
-      {mostrarConfigEmpresa && (
-        <div className="no-print bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">
-              Identidade da Empresa no Relatório / Recibo
-            </h3>
-            <button
-              type="button"
-              onClick={() => onAtualizarConfigEmpresa(configEmpresaInicial)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Restaurar padrão</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Nome da Empresa
-              </label>
-              <input
-                type="text"
-                value={configEmpresa.nomeEmpresa}
-                onChange={(e) =>
-                  onAtualizarConfigEmpresa({
-                    ...configEmpresa,
-                    nomeEmpresa: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Subtítulo
-              </label>
-              <input
-                type="text"
-                value={configEmpresa.subtitulo}
-                onChange={(e) =>
-                  onAtualizarConfigEmpresa({
-                    ...configEmpresa,
-                    subtitulo: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Cor de Destaque
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={configEmpresa.corDestaque}
-                  onChange={(e) =>
-                    onAtualizarConfigEmpresa({
-                      ...configEmpresa,
-                      corDestaque: e.target.value,
-                    })
-                  }
-                  className="h-10 w-14 rounded-lg border border-slate-300 cursor-pointer"
-                />
-                <span className="text-xs font-mono text-slate-600">
-                  {configEmpresa.corDestaque}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition">
-              <Upload className="w-4 h-4" />
-              <span>Enviar Logo da Empresa</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleUploadLogo}
-                className="hidden"
-              />
-            </label>
-            <span className="text-xs text-slate-400">
-              Ou coloque uma imagem em <code>public/logo-empresa.png</code>.
+        <div className="border-t border-slate-200 pt-3.5 space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <ImageIcon className="w-4 h-4 text-[#F0000C]" />
+            <span>
+              Selecionar fotos para incluir no PDF / PNG (
+              {fotosDoProcesso.filter((f) => f.incluirNaImpressao).length} de{" "}
+              {fotosDoProcesso.length})
             </span>
           </div>
-        </div>
-      )}
 
-      {clienteSelecionado && processoSelecionado ? (
-        <FollowUpPrintSheet
-          cliente={clienteSelecionado}
-          processo={processoSelecionado}
-          configEmpresa={configEmpresa}
-        />
-      ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-          Cadastre um cliente e ao menos um processo para gerar o follow-up.
+          {fotosDoProcesso.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {fotosDoProcesso.map((foto, i) => (
+                <label
+                  key={foto.id}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition ${
+                    foto.incluirNaImpressao
+                      ? "bg-red-50/60 border-[#F0000C] text-[#1B1C1C] font-semibold"
+                      : "bg-slate-50 border-slate-200 text-slate-500"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={foto.incluirNaImpressao}
+                    onChange={() => handleToggleFoto(foto.id)}
+                    className="accent-[#F0000C]"
+                  />
+                  <span>
+                    Foto {i + 1}: {foto.legenda || foto.nome}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Este processo ainda não possui fotos cadastradas.
+            </p>
+          )}
         </div>
-      )}
+
+        {erroExportacao && (
+          <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2">
+            {erroExportacao}
+          </p>
+        )}
+      </div>
+
+      <FollowUpPrintSheet
+        cliente={cliente}
+        processo={processo}
+        configEmpresa={configEmpresa}
+      />
     </div>
   );
 }

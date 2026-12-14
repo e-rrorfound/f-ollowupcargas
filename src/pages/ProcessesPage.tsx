@@ -25,12 +25,14 @@ interface ProcessesPageProps {
 }
 
 const OPCOES_STATUS = [
-  "Coletado",
-  "Em trânsito",
-  "Parada operacional",
-  "Aguardando liberação",
-  "Em conferência",
-  "Saiu para entrega",
+  "Abertura de Processo",
+  "Previsão de Embarque",
+  "Embarque Confirmado",
+  "Trânsito Internacional",
+  "Confirmação de Chegada",
+  "Nacionalização da Mercadoria",
+  "Liberação da Carga",
+  "Programação de Entrega",
   "Entregue",
 ];
 
@@ -188,7 +190,7 @@ export function ProcessesPage({
           <select
             value={clienteParaNovoProcesso?.id || ""}
             onChange={(e) => setClienteDestinoId(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-red-500"
           >
             {clientes.map((c) => (
               <option key={c.id} value={c.id}>
@@ -235,7 +237,7 @@ export function ProcessesPage({
           >
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
               <div>
-                <p className="text-xs font-bold text-blue-600 mb-0.5">
+                <p className="text-xs font-bold text-[#4D4F50] mb-0.5">
                   Cliente: {cliente.nome}
                 </p>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -245,7 +247,7 @@ export function ProcessesPage({
                   <h3 className="text-base font-bold text-slate-900">
                     {processo.titulo}
                   </h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white">
                     {processo.statusAtual}
                   </span>
                 </div>
@@ -330,7 +332,7 @@ export function ProcessesPage({
 
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Registrar</span>

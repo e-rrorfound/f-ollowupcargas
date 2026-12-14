@@ -4,24 +4,32 @@ export interface MidiaItem {
   id: string;
   tipo: TipoMidia;
   nome: string;
-  url: string; // DataURL, ObjectURL ou link externo
+  url: string;
   legenda?: string;
-  incluirNaImpressao: boolean; // define se a foto/evidência aparece no PDF/impressão
+  incluirNaImpressao: boolean;
 }
 
 export interface EventoStatus {
   id: string;
   dataHora: string;
-  status: string; // Ex.: "Coletado", "Em trânsito", "Aguardando conferência", "Entregue"
+  status: string;
   observacao: string;
 }
 
 export interface ProcessoCarga {
   id: string;
-  codigo: string; // Ex.: "PROC-001"
-  titulo: string; // Ex.: "Processo X — Carga Industrial"
+  codigo: string;
+  titulo: string;
   origem: string;
   destino: string;
+  classificacao?: string;
+  invoice?: string;
+  exportador?: string;
+  incoterm?: string;
+  modal?: string;
+  dataEmbarque?: string;
+  dataChegada?: string;
+  videoUrl?: string;
   previsaoEntrega?: string;
   statusAtual: string;
   historicoStatus: EventoStatus[];

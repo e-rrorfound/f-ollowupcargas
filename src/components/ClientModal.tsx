@@ -84,7 +84,7 @@ export function ClientModal({
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               placeholder="Ex.: João Silva"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
             />
           </div>
 
@@ -97,7 +97,7 @@ export function ClientModal({
               value={empresaOuDocumento}
               onChange={(e) => setEmpresaOuDocumento(e.target.value)}
               placeholder="Ex.: Silva Indústria • CNPJ 12.345.678/0001-90"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
             />
           </div>
 
@@ -112,7 +112,7 @@ export function ClientModal({
                 value={contato}
                 onChange={(e) => setContato(e.target.value)}
                 placeholder="(27) 99999-1111"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
               />
             </div>
 
@@ -125,7 +125,7 @@ export function ClientModal({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="cliente@empresa.com.br"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
               />
             </div>
           </div>
@@ -139,7 +139,7 @@ export function ClientModal({
               value={endereco}
               onChange={(e) => setEndereco(e.target.value)}
               placeholder="Rua, número, cidade - UF"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
             />
           </div>
 
@@ -153,7 +153,7 @@ export function ClientModal({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+              className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700"
             >
               Salvar Cliente
             </button>

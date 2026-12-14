@@ -1,19 +1,43 @@
-import React from "react";
+import { ReactNode } from "react";
+import { TemaApp } from "../App";
 
 interface TopbarProps {
   titulo: string;
-  subtitulo: string;
-  acaoDireita?: React.ReactNode;
+  subtitulo?: string;
+  acaoDireita?: ReactNode;
+  tema?: TemaApp;
 }
 
-export function Topbar({ titulo, subtitulo, acaoDireita }: TopbarProps) {
+export function Topbar({
+  titulo,
+  subtitulo,
+  acaoDireita,
+  tema = "claro",
+}: TopbarProps) {
+  const isEscuro = tema === "escuro";
+
   return (
-    <header className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{titulo}</h1>
-        <p className="text-sm text-slate-500 mt-0.5">{subtitulo}</p>
+    <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h1
+          className={`text-2xl font-extrabold tracking-tight ${
+            isEscuro ? "text-[#F5F7F9]" : "text-[#1B1C1C]"
+          }`}
+        >
+          {titulo}
+        </h1>
+        {subtitulo && (
+          <p
+            className={`mt-1 text-sm ${
+              isEscuro ? "text-[#C4C9CC]" : "text-[#4D4F50]"
+            }`}
+          >
+            {subtitulo}
+          </p>
+        )}
       </div>
-      {acaoDireita ? <div className="flex items-center gap-2">{acaoDireita}</div> : null}
+
+      {acaoDireita && <div className="shrink-0">{acaoDireita}</div>}
     </header>
   );
 }

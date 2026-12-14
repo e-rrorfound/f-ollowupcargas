@@ -13,9 +13,11 @@ import {
 import { ClienteFollowUp } from "../types/followup";
 import { Topbar } from "../components/Topbar";
 import { ClientModal } from "../components/ClientModal";
+import { TemaApp } from "../App";
 
 interface ClientsPageProps {
   clientes: ClienteFollowUp[];
+  tema?: TemaApp;
   onAtualizarClientes: (novosClientes: ClienteFollowUp[]) => void;
   onAbrirImpressaoProcesso: (clienteId: string, processoId: string) => void;
   onIrParaProcessos: () => void;
@@ -23,6 +25,7 @@ interface ClientsPageProps {
 
 export function ClientsPage({
   clientes,
+  tema = "claro",
   onAtualizarClientes,
   onAbrirImpressaoProcesso,
   onIrParaProcessos,
@@ -32,7 +35,6 @@ export function ClientsPage({
   const [clienteEdicao, setClienteEdicao] = useState<ClienteFollowUp | null>(
     null
   );
-  // Guarda qual processo está selecionado/visível para cada cliente
   const [processoVisivelPorCliente, setProcessoVisivelPorCliente] = useState<
     Record<string, string>
   >({});
@@ -73,6 +75,7 @@ export function ClientsPage({
       <Topbar
         titulo="Clientes"
         subtitulo="Informações básicas dos clientes e lista suspensa para consultar o histórico de cada processo."
+        tema={tema}
         acaoDireita={
           <button
             type="button"
@@ -80,7 +83,7 @@ export function ClientsPage({
               setClienteEdicao(null);
               setModalAberto(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1B1C1C] text-[#F5F7F9] text-sm font-semibold hover:bg-[#F0000C] transition"
           >
             <UserPlus className="w-4 h-4" />
             <span>Novo Cliente</span>
@@ -89,18 +92,18 @@ export function ClientsPage({
       />
 
       <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <Search className="w-4 h-4 text-[#4D4F50] absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar cliente ou empresa..."
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#C4C9CC] bg-white text-sm text-[#1B1C1C] placeholder:text-[#4D4F50]/60 focus:outline-none focus:ring-2 focus:ring-[#F0000C]"
         />
       </div>
 
       {clientesFiltrados.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+        <div className="bg-white rounded-2xl border border-[#C4C9CC]/70 p-10 text-center text-sm text-[#4D4F50]">
           Nenhum cliente encontrado.
         </div>
       ) : (
@@ -115,20 +118,20 @@ export function ClientsPage({
             return (
               <div
                 key={cliente.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
+                className="bg-white rounded-2xl border border-[#C4C9CC]/70 p-5 space-y-4"
               >
                 {/* Linha principal: Informações básicas do cliente em frente à lista suspensa de processos */}
                 <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-lg font-bold text-slate-900">
+                      <h2 className="text-lg font-bold text-[#1B1C1C]">
                         {cliente.nome}
                       </h2>
-                      <span className="text-xs text-slate-500">
-                        • {cliente.empresaOuDocumento}
+                      <span className="text-xs text-[#4D4F50]">
+                        — {cliente.empresaOuDocumento}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-[#4D4F50]">
                       Contato: {cliente.contato}
                       {cliente.email ? ` • ${cliente.email}` : ""}
                       {cliente.endereco ? ` • ${cliente.endereco}` : ""}
@@ -143,7 +146,7 @@ export function ClientsPage({
                       onChange={(e) =>
                         handleSelecionarProcesso(cliente.id, e.target.value)
                       }
-                      className="min-w-[240px] px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="min-w-[240px] px-3.5 py-2 rounded-xl border border-[#C4C9CC] bg-[#F5F7F9] text-sm font-medium text-[#1B1C1C] focus:outline-none focus:ring-2 focus:ring-[#F0000C]"
                     >
                       <option value="">
                         {cliente.processos.length > 0
@@ -161,7 +164,7 @@ export function ClientsPage({
                       <button
                         type="button"
                         onClick={() => handleSelecionarProcesso(cliente.id, "")}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#C4C9CC] text-xs font-semibold text-[#4D4F50] hover:bg-[#F5F7F9] hover:text-[#1B1C1C] transition"
                         title="Ocultar histórico"
                       >
                         <ChevronUp className="w-4 h-4" />
@@ -175,7 +178,7 @@ export function ClientsPage({
                         setClienteEdicao(cliente);
                         setModalAberto(true);
                       }}
-                      className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50"
+                      className="p-2 rounded-xl border border-[#C4C9CC] text-[#4D4F50] hover:text-[#1B1C1C] hover:bg-[#F5F7F9] transition"
                       title="Editar cliente"
                     >
                       <Pencil className="w-4 h-4" />
@@ -184,7 +187,7 @@ export function ClientsPage({
                     <button
                       type="button"
                       onClick={() => handleExcluirCliente(cliente.id)}
-                      className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                      className="p-2 rounded-xl border border-[#C4C9CC] text-[#4D4F50] hover:text-[#F0000C] hover:bg-[#F0000C]/10 transition"
                       title="Excluir cliente"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -194,24 +197,24 @@ export function ClientsPage({
 
                 {/* Detalhes e histórico exibidos APENAS quando um processo é selecionado na lista suspensa */}
                 {processoAberto && (
-                  <div className="pt-4 border-t border-slate-100 bg-slate-50/70 rounded-xl p-4 space-y-4">
+                  <div className="pt-4 border-t border-[#C4C9CC]/60 bg-[#F5F7F9] rounded-xl p-4 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
+                          <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-md bg-white border border-[#C4C9CC] text-[#1B1C1C]">
                             {processoAberto.codigo}
                           </span>
-                          <h3 className="text-sm font-bold text-slate-900">
+                          <h3 className="text-sm font-bold text-[#1B1C1C]">
                             {processoAberto.titulo}
                           </h3>
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white">
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white border border-[#C4C9CC] text-[#1B1C1C]">
                             {processoAberto.statusAtual}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-600 mt-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                        <div className="flex items-center gap-2 text-xs text-[#4D4F50] mt-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#4D4F50]" />
                           <span>{processoAberto.origem}</span>
-                          <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                          <ArrowRight className="w-3.5 h-3.5 text-[#4D4F50]" />
                           <span>{processoAberto.destino}</span>
                         </div>
                       </div>
@@ -220,7 +223,7 @@ export function ClientsPage({
                         <button
                           type="button"
                           onClick={onIrParaProcessos}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#C4C9CC] bg-white text-xs font-semibold text-[#1B1C1C] hover:bg-[#C4C9CC]/25 transition"
                         >
                           <span>Editar / Mídias</span>
                           <ChevronDown className="w-3.5 h-3.5" />
@@ -233,7 +236,7 @@ export function ClientsPage({
                               processoAberto.id
                             )
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1B1C1C] text-[#F5F7F9] text-xs font-semibold hover:bg-[#F0000C] transition"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>PDF / Imagem</span>
@@ -242,21 +245,21 @@ export function ClientsPage({
                     </div>
 
                     {/* Histórico do processo selecionado */}
-                    <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+                    <div className="bg-white rounded-xl border border-[#C4C9CC]/70 divide-y divide-[#C4C9CC]/50">
                       {processoAberto.historicoStatus.map((ev) => (
                         <div
                           key={ev.id}
                           className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs"
                         >
                           <div>
-                            <span className="font-bold text-slate-800 mr-2">
+                            <span className="font-bold text-[#1B1C1C] mr-2">
                               [{ev.status}]
                             </span>
-                            <span className="text-slate-600">
+                            <span className="text-[#4D4F50]">
                               {ev.observacao}
                             </span>
                           </div>
-                          <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                          <span className="font-mono text-[11px] text-[#4D4F50]/80 shrink-0">
                             {ev.dataHora}
                           </span>
                         </div>
