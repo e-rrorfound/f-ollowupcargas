@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { PlaySquare, Link2, QrCode } from "lucide-react";
 import { ClienteFollowUp, ConfigEmpresa, ProcessoCarga } from "../types/followup";
+
+type PadraoData = "BR" | "US";
 
 interface FollowUpPrintSheetProps {
   cliente: ClienteFollowUp;
@@ -13,6 +15,15 @@ export function FollowUpPrintSheet({
   processo,
   configEmpresa,
 }: FollowUpPrintSheetProps) {
+  const [observacoesEditadas, setObservacoesEditadas] = useState<
+    Record<string, string>
+  >({});
+  const [padraoData, setPadraoData] = useState<PadraoData>("BR");
+
+  useEffect(() => {
+    setObservacoesEditadas({});
+  }, [processo.id]);
+
   const fotosSelecionadas = processo.midias.filter(
     (m) => m.tipo === "imagem" && m.incluirNaImpressao
   );
@@ -20,7 +31,7 @@ export function FollowUpPrintSheet({
 
   const dataEmissao = new Date().toLocaleDateString("pt-BR");
   const corDestaque = "#F0000C";
-  const srcLogoTopo = configEmpresa.logoUrl || "/logo-alpha.png";
+  const srcLogoTopo = "/logo-alpha.png";
   const temVideo = Boolean(processo.videoUrl && processo.videoUrl.trim());
   const qrCodeUrl = temVideo
     ? `https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=2&data=${encodeURIComponent(
@@ -35,56 +46,52 @@ export function FollowUpPrintSheet({
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
 
+  // Converte DD/MM/AAAA para MM/DD/AA no padrão EUA, mantendo DD/MM/AAAA no PT-BR
+  const formatarDataRegiao = (valor: string, padrao: PadraoData) => {
+    if (!valor) return valor;
+
+    const matchBr = valor.match(/(\d{2})\/(\d{2})\/(\d{4})(.*)/);
+    if (!matchBr) return valor;
+
+    const [, dia, mes, ano, resto] = matchBr;
+    if (padrao === "US") {
+      const anoDoisDigitos = ano.slice(-2);
+      return `${mes}/${dia}/${anoDoisDigitos}${resto}`;
+    }
+
+    return `${dia}/${mes}/${ano}${resto}`;
+  };
+
   const historico = processo.historicoStatus || [];
   const ultimoEvento = historico[historico.length - 1];
   const processoConcluido = ultimoEvento
     ? normalizar(ultimoEvento.status) === "ENTREGUE"
     : false;
 
-  const itensTimeline = [
-    ...historico.map((ev, index) => {
-      const isUltimo = index === historico.length - 1;
-      const isEtapaPassada = !isUltimo || processoConcluido;
+  const itensTimeline = historico.map((ev, index) => {
+    const isUltimo = index === historico.length - 1;
+    const isEtapaPassada = !isUltimo || processoConcluido;
 
-      const estiloBadge: React.CSSProperties = isEtapaPassada
-        ? {
-            backgroundColor: "transparent",
-            color: "#FFFFFF",
-            border: "1px solid rgba(255, 255, 255, 0.35)",
-          }
-        : {
-            backgroundColor: "#F0000C",
-            color: "#FFFFFF",
-            border: "1px solid #F0000C",
-          };
+    const estiloBadge: React.CSSProperties = isEtapaPassada
+      ? {
+          backgroundColor: "transparent",
+          color: "#FFFFFF",
+          border: "1px solid rgba(255, 255, 255, 0.35)",
+        }
+      : {
+          backgroundColor: "#F0000C",
+          color: "#FFFFFF",
+          border: "1px solid #F0000C",
+        };
 
-      return {
-        id: ev.id,
-        dataHora: ev.dataHora,
-        status: ev.status.toUpperCase(),
-        observacao: ev.observacao,
-        estiloBadge,
-        isAtualizacaoPendente: false,
-      };
-    }),
-    ...(!processoConcluido
-      ? [
-          {
-            id: "proxima-atualizacao",
-            dataHora: "PRÓXIMO PASSO",
-            status: "ATUALIZAÇÃO",
-            observacao:
-              "Novas etapas e atualizações operacionais em acompanhamento até a entrega final.",
-            estiloBadge: {
-              backgroundColor: "#FFFFFF",
-              color: "#1B1C1C",
-              border: "1px solid #FFFFFF",
-            } as React.CSSProperties,
-            isAtualizacaoPendente: true,
-          },
-        ]
-      : []),
-  ];
+    return {
+      id: ev.id,
+      dataHora: ev.dataHora,
+      status: ev.status.toUpperCase(),
+      observacao: ev.observacao,
+      estiloBadge,
+    };
+  });
 
   return (
     <div
@@ -256,14 +263,26 @@ export function FollowUpPrintSheet({
 
         {/* Bloco escuro: STATUS DO PROCESSO */}
         <section className="bg-[#1B1C1C] text-white rounded-xl px-4 py-3 space-y-2 print:py-2.5">
-          <div className="flex items-center gap-2 border-b border-white/15 pb-1.5">
-            <span
-              className="w-1 h-3.5 rounded-full"
-              style={{ backgroundColor: corDestaque }}
-            />
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">
-              STATUS DO PROCESSO
-            </h2>
+          <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-1.5">
+            <div className="flex items-center gap-2">
+              <span
+                className="w-1 h-3.5 rounded-full"
+                style={{ backgroundColor: corDestaque }}
+              />
+              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                STATUS DO PROCESSO
+              </h2>
+            </div>
+
+            <select
+              value={padraoData}
+              onChange={(e) => setPadraoData(e.target.value as PadraoData)}
+              aria-label="Formato de data"
+              className="print:hidden bg-[#2A2C2D] text-white border border-white/20 rounded px-2 py-0.5 text-[10px] font-semibold outline-none focus:border-[#F0000C]"
+            >
+              <option value="BR">PT-BR (DD/MM/AAAA)</option>
+              <option value="US">EUA (MM/DD/AA)</option>
+            </select>
           </div>
 
           <div className="space-y-1.5">
@@ -272,8 +291,8 @@ export function FollowUpPrintSheet({
                 key={item.id}
                 className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 text-[11px] border-b border-white/10 last:border-b-0 pb-1.5 last:pb-0"
               >
-                <span className="font-mono text-[10px] text-[#C4C9CC] shrink-0 min-w-[96px]">
-                  {item.dataHora}
+                <span className="font-mono text-[10px] text-[#C4C9CC] shrink-0 min-w-[110px]">
+                  {formatarDataRegiao(item.dataHora, padraoData)}
                 </span>
 
                 <span
@@ -283,39 +302,45 @@ export function FollowUpPrintSheet({
                   {item.status}
                 </span>
 
-                <p
-                  className={
-                    item.isAtualizacaoPendente
-                      ? "text-white/60 leading-snug italic"
-                      : "text-white/95 leading-snug"
-                  }
+                <div
+                  contentEditable
+                  suppressContentEditableWarning
+                  title="Clique para editar este texto apenas nesta impressão"
+                  onBlur={(e) => {
+                    const novoTexto = e.currentTarget.textContent ?? "";
+                    setObservacoesEditadas((prev) => ({
+                      ...prev,
+                      [item.id]: novoTexto,
+                    }));
+                  }}
+                  className="text-white/95 leading-snug outline-none rounded px-1 -mx-1 transition cursor-text hover:bg-white/10 focus:bg-white/10 focus:ring-1 focus:ring-white/40 print:hover:bg-transparent print:focus:ring-0"
                 >
-                  {item.observacao}
-                </p>
+                  {observacoesEditadas[item.id] ?? item.observacao}
+                </div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Seção FOTOS: grade compacta de 3 colunas */}
-        <section className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span
-              className="w-1 h-4 rounded-full"
-              style={{ backgroundColor: corDestaque }}
-            />
-            <div>
-              <h2 className="text-xs font-extrabold uppercase tracking-wide text-[#1B1C1C] leading-tight">
-                FOTOS
-              </h2>
-              <p className="text-[10px] uppercase tracking-wider text-[#4D4F50] leading-tight">
-                REGISTRO FOTOGRÁFICO DA OPERAÇÃO ({fotosSelecionadas.length} de{" "}
-                {totalFotos} selecionadas para impressão)
-              </p>
+        {/* Seção FOTOS: só aparece quando houver fotos selecionadas */}
+        {fotosSelecionadas.length > 0 && (
+          <section className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="w-1 h-4 rounded-full"
+                style={{ backgroundColor: corDestaque }}
+              />
+              <div>
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-[#1B1C1C] leading-tight">
+                  FOTOS
+                </h2>
+                <p className="text-[10px] uppercase tracking-wider text-[#4D4F50] leading-tight">
+                  REGISTRO FOTOGRÁFICO DA OPERAÇÃO ({fotosSelecionadas.length} de{" "}
+                  {totalFotos} selecionadas para impressão)
+                </p>
+              </div>
             </div>
-          </div>
 
-          {fotosSelecionadas.length > 0 ? (
             <div className="grid grid-cols-3 gap-3">
               {fotosSelecionadas.map((foto, idx) => (
                 <figure
@@ -336,12 +361,8 @@ export function FollowUpPrintSheet({
                 </figure>
               ))}
             </div>
-          ) : (
-            <div className="bg-[#F5F7F9] border border-dashed border-[#C4C9CC] rounded-lg p-3 text-center text-[11px] text-[#4D4F50]">
-              Nenhuma foto marcada para impressão neste processo.
-            </div>
-          )}
-        </section>
+          </section>
+        )}
 
         {/* Bloco LINK PARA VÍDEO + QR CODE */}
         {temVideo && (
@@ -388,21 +409,20 @@ export function FollowUpPrintSheet({
       {/* Linha vermelha logo acima do rodapé preto */}
       <div className="rodape-print w-full h-[3px] bg-[#F0000C]" />
 
-      {/* Rodapé: símbolo α vermelho + escrita alpha branca */}
+      {/* Rodapé: imagem /of-alpha.png sem fundo + escrita "alpha" ao lado */}
       <footer className="bg-[#1B1C1C] text-white px-5 py-1.5 flex items-center justify-between gap-2 text-[10px]">
         <span className="text-[#C4C9CC]">
           {configEmpresa.nomeEmpresa || "Alpha Comércio Exterior"} •{" "}
           {configEmpresa.subtitulo || "Acompanhamento de Importação"}
         </span>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <span
-            className="text-sm font-extrabold leading-none"
-            style={{ color: "#F0000C" }}
-          >
-            α
-          </span>
-          <span className="font-extrabold tracking-tight text-white leading-none">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <img
+            src="/of-alpha.png"
+            alt="Símbolo Alpha"
+            className="h-3.5 w-auto object-contain block"
+          />
+          <span className="font-extrabold tracking-tight text-white leading-none text-xs">
             alpha
           </span>
         </div>
