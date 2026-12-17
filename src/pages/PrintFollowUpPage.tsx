@@ -7,6 +7,8 @@ import {
   Image as ImageIcon,
   History,
   Trash2,
+  Eye,
+  X,
 } from "lucide-react";
 import { toPng, toBlob } from "html-to-image";
 import {
@@ -40,6 +42,12 @@ interface PrintFollowUpPageProps {
   onAtualizarConfigEmpresa?: React.Dispatch<React.SetStateAction<ConfigEmpresa>>;
 }
 
+interface SnapshotImpressao {
+  cliente: ClienteFollowUp;
+  processo: ProcessoCarga;
+  fotosIncluidas: { id: string; titulo: string }[];
+}
+
 interface RegistroImpressao {
   id: string;
   dataHora: string;
@@ -47,6 +55,7 @@ interface RegistroImpressao {
   statusProcesso: string;
   qtdFotos: number;
   totalFotos: number;
+  snapshot?: SnapshotImpressao;
 }
 
 const STORAGE_HISTORICO_IMPRESSAO = "alpha_followup_historico_impressao_v1";
@@ -68,6 +77,42 @@ function carregarHistoricoStorage(): Record<string, RegistroImpressao[]> {
   } catch {
     return {};
   }
+}
+
+function clonarSnapshot(
+  clienteAtual: ClienteFollowUp,
+  processoAtual: ProcessoCarga
+): SnapshotImpressao {
+  const fotos = processoAtual.midias.filter((m) => m.tipo === "imagem");
+  const incluidas = fotos
+    .filter((f) => Boolean(f.incluirNaImpressao))
+    .map((f) => ({
+      id: f.id,
+      titulo: f.legenda || f.nome || "Foto",
+    }));
+
+  // Evita estourar o localStorage caso haja URLs muito grandes
+  const midiasLeves: MidiaItem[] = processoAtual.midias.map((m) => ({
+    ...m,
+    url: m.url && m.url.startsWith("data:") && m.url.length > 180000 ? "" : m.url,
+  }));
+
+  const clienteCopia: ClienteFollowUp = {
+    ...clienteAtual,
+    processos: [],
+  };
+
+  const processoCopia: ProcessoCarga = {
+    ...processoAtual,
+    historicoStatus: [...processoAtual.historicoStatus],
+    midias: midiasLeves,
+  };
+
+  return {
+    cliente: clienteCopia,
+    processo: processoCopia,
+    fotosIncluidas: incluidas,
+  };
 }
 
 async function aguardarImagensCarregarem(container: HTMLElement) {
@@ -119,6 +164,9 @@ export function PrintFollowUpPage({
   const [copiandoPng, setCopiandoPng] = useState(false);
   const [copiadoSucesso, setCopiadoSucesso] = useState(false);
   const [erroExportacao, setErroExportacao] = useState<string | null>(null);
+  const [historicoAberto, setHistoricoAberto] = useState(false);
+  const [registroVisualizando, setRegistroVisualizando] =
+    useState<RegistroImpressao | null>(null);
   const [selecaoLocalPorProcesso, setSelecaoLocalPorProcesso] = useState<
     Record<string, Record<string, boolean>>
   >({});
@@ -148,6 +196,21 @@ export function PrintFollowUpPage({
       // ignora erro de armazenamento local
     }
   }, [historicoPorProcesso]);
+
+  useEffect(() => {
+    if (!historicoAberto && !registroVisualizando) return;
+    const aoPressionarEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (registroVisualizando) {
+          setRegistroVisualizando(null);
+        } else {
+          setHistoricoAberto(false);
+        }
+      }
+    };
+    window.addEventListener("keydown", aoPressionarEsc);
+    return () => window.removeEventListener("keydown", aoPressionarEsc);
+  }, [historicoAberto, registroVisualizando]);
 
   const cliente = clientes.find((c) => c.id === cliIdLocal) || clientes[0];
 
@@ -193,7 +256,7 @@ export function PrintFollowUpPage({
     : undefined;
 
   function registrarHistoricoImpressao(tipo: RegistroImpressao["tipo"]) {
-    if (!processo) return;
+    if (!cliente || !processo) return;
     const fotos = processo.midias.filter((m) => m.tipo === "imagem");
     const selecionadas = fotos.filter((f) => f.incluirNaImpressao).length;
 
@@ -204,6 +267,7 @@ export function PrintFollowUpPage({
       statusProcesso: processo.statusAtual,
       qtdFotos: selecionadas,
       totalFotos: fotos.length,
+      snapshot: clonarSnapshot(cliente, processo),
     };
 
     setHistoricoPorProcesso((prev) => ({
@@ -528,138 +592,91 @@ export function PrintFollowUpPage({
                 </>
               )}
             </button>
+
+            <button
+              type="button"
+              disabled={!processo}
+              onClick={() => setHistoricoAberto(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold hover:bg-slate-100 transition disabled:opacity-40"
+              title="Abrir histórico de impressão e exportação"
+            >
+              <History className="w-4 h-4 text-[#4D4F50]" />
+              <span>Histórico ({registrosProcesso.length})</span>
+            </button>
           </div>
         </div>
 
         {processo ? (
-          <>
-            <div className="border-t border-slate-200 pt-3.5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                  <ImageIcon className="w-4 h-4 text-[#F0000C]" />
-                  <span>
-                    Selecionar fotos para incluir no PDF / PNG ({qtdSelecionadas}{" "}
-                    de {fotosDoProcesso.length})
-                  </span>
-                </div>
-
-                {fotosDoProcesso.length > 0 && (
-                  <div className="flex items-center gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => handleDefinirTodasFotos(true)}
-                      className="font-semibold text-[#1B1C1C] hover:text-[#F0000C] hover:underline"
-                    >
-                      Marcar todas
-                    </button>
-                    <span className="text-slate-300">•</span>
-                    <button
-                      type="button"
-                      onClick={() => handleDefinirTodasFotos(false)}
-                      className="font-semibold text-slate-500 hover:text-[#1B1C1C] hover:underline"
-                    >
-                      Desmarcar todas
-                    </button>
-                  </div>
-                )}
+          <div className="border-t border-slate-200 pt-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <ImageIcon className="w-4 h-4 text-[#F0000C]" />
+                <span>
+                  Selecionar fotos para incluir no PDF / PNG ({qtdSelecionadas}{" "}
+                  de {fotosDoProcesso.length})
+                </span>
               </div>
 
-              {fotosDoProcesso.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {fotosDoProcesso.map((foto, i) => {
-                    const marcada = Boolean(foto.incluirNaImpressao);
-                    return (
-                      <label
-                        key={foto.id}
-                        className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer transition ${
-                          marcada
-                            ? "bg-red-50/60 border-[#F0000C] text-[#1B1C1C] font-semibold"
-                            : "bg-slate-50 border-slate-200 text-slate-500"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={marcada}
-                          onChange={() => handleToggleFoto(foto.id)}
-                          className="accent-[#F0000C]"
-                        />
-                        {foto.url && (
-                          <img
-                            src={foto.url}
-                            alt={foto.legenda || foto.nome}
-                            className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0"
-                          />
-                        )}
-                        <span className="max-w-[180px] truncate">
-                          Foto {i + 1}: {foto.legenda || foto.nome}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  Este processo ainda não possui fotos cadastradas.
-                </p>
-              )}
-            </div>
-
-            <div className="border-t border-slate-200 pt-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                  <History className="w-4 h-4 text-[#4D4F50]" />
-                  <span>
-                    Histórico de Impressão / Exportação (
-                    {registrosProcesso.length})
-                  </span>
-                </div>
-
-                {registrosProcesso.length > 0 && (
+              {fotosDoProcesso.length > 0 && (
+                <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
-                    onClick={handleLimparHistoricoProcesso}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-red-600 transition"
+                    onClick={() => handleDefinirTodasFotos(true)}
+                    className="font-semibold text-[#1B1C1C] hover:text-[#F0000C] hover:underline"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Limpar histórico</span>
+                    Marcar todas
                   </button>
-                )}
-              </div>
-
-              {registrosProcesso.length > 0 ? (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl divide-y divide-slate-200/70 max-h-40 overflow-y-auto">
-                  {registrosProcesso.map((reg) => (
-                    <div
-                      key={reg.id}
-                      className="px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs"
-                    >
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-[#1B1C1C]">
-                          {reg.tipo}
-                        </span>
-                        <span className="text-slate-500">•</span>
-                        <span className="text-slate-600">
-                          Status: <strong>{reg.statusProcesso}</strong>
-                        </span>
-                        <span className="text-slate-500">•</span>
-                        <span className="text-slate-600">
-                          Fotos: {reg.qtdFotos}/{reg.totalFotos}
-                        </span>
-                      </div>
-                      <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                        {reg.dataHora}
-                      </span>
-                    </div>
-                  ))}
+                  <span className="text-slate-300">•</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDefinirTodasFotos(false)}
+                    className="font-semibold text-slate-500 hover:text-[#1B1C1C] hover:underline"
+                  >
+                    Desmarcar todas
+                  </button>
                 </div>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  Nenhuma impressão ou exportação registrada para este processo
-                  ainda.
-                </p>
               )}
             </div>
-          </>
+
+            {fotosDoProcesso.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {fotosDoProcesso.map((foto, i) => {
+                  const marcada = Boolean(foto.incluirNaImpressao);
+                  return (
+                    <label
+                      key={foto.id}
+                      className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs cursor-pointer transition ${
+                        marcada
+                          ? "bg-red-50/60 border-[#F0000C] text-[#1B1C1C] font-semibold"
+                          : "bg-slate-50 border-slate-200 text-slate-500"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={marcada}
+                        onChange={() => handleToggleFoto(foto.id)}
+                        className="accent-[#F0000C]"
+                      />
+                      {foto.url && (
+                        <img
+                          src={foto.url}
+                          alt={foto.legenda || foto.nome}
+                          className="w-7 h-7 rounded object-cover border border-slate-200 shrink-0"
+                        />
+                      )}
+                      <span className="max-w-[180px] truncate">
+                        Foto {i + 1}: {foto.legenda || foto.nome}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Este processo ainda não possui fotos cadastradas.
+              </p>
+            )}
+          </div>
         ) : (
           <div className="border-t border-slate-200 pt-3.5 text-xs text-slate-500">
             Cliente: <strong className="text-slate-700">{cliente.nome}</strong>{" "}
@@ -680,6 +697,174 @@ export function PrintFollowUpPage({
           processo={processo}
           configEmpresa={configEmpresa}
         />
+      )}
+
+      {/* Painel flutuante do Histórico de Impressão / Exportação */}
+      {historicoAberto && processo && (
+        <div
+          className="no-print fixed inset-0 z-50 bg-slate-950/45 flex justify-end"
+          onClick={() => setHistoricoAberto(false)}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Histórico de Impressão e Exportação"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col justify-between p-5"
+          >
+            <div className="space-y-4 overflow-y-auto pr-1">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-[#F0000C]" />
+                    <h2 className="text-base font-bold text-slate-900">
+                      Histórico de Impressão
+                    </h2>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {processo.codigo} — {cliente.nome}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setHistoricoAberto(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                  aria-label="Fechar histórico"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {registrosProcesso.length > 0 ? (
+                <div className="space-y-2.5">
+                  {registrosProcesso.map((reg) => (
+                    <div
+                      key={reg.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">
+                          {reg.tipo}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500">
+                          {reg.dataHora}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-slate-600">
+                        <span>
+                          Status: <strong>{reg.statusProcesso}</strong>
+                        </span>
+                        <span>•</span>
+                        <span>
+                          Fotos: {reg.qtdFotos}/{reg.totalFotos}
+                        </span>
+                      </div>
+
+                      {reg.snapshot && reg.snapshot.fotosIncluidas.length > 0 && (
+                        <p className="text-[11px] text-slate-500 line-clamp-2">
+                          Incluídas:{" "}
+                          {reg.snapshot.fotosIncluidas
+                            .map((f) => f.titulo)
+                            .join(", ")}
+                        </p>
+                      )}
+
+                      {reg.snapshot && (
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setRegistroVisualizando(reg)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold hover:bg-slate-100 transition"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Ver o que foi impresso</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+                  Nenhuma impressão ou exportação registrada para este processo
+                  ainda.
+                </div>
+              )}
+            </div>
+
+            {registrosProcesso.length > 0 && (
+              <div className="border-t border-slate-200 pt-3 flex justify-between items-center">
+                <button
+                  type="button"
+                  onClick={handleLimparHistoricoProcesso}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Limpar histórico</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setHistoricoAberto(false)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:opacity-95"
+                >
+                  Fechar
+                </button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {/* Modal de visualização do snapshot impresso */}
+      {registroVisualizando?.snapshot && (
+        <div
+          className="no-print fixed inset-0 z-[60] bg-slate-950/65 flex items-center justify-center p-4"
+          onClick={() => setRegistroVisualizando(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Visualização da impressão registrada"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-100 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-white border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <span className="font-bold text-slate-900">
+                  {registroVisualizando.tipo}
+                </span>
+                <span className="text-slate-400 mx-2">•</span>
+                <span className="font-mono text-slate-600">
+                  {registroVisualizando.dataHora}
+                </span>
+                <span className="text-slate-400 mx-2">•</span>
+                <span className="text-slate-600">
+                  Status: <strong>{registroVisualizando.statusProcesso}</strong>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setRegistroVisualizando(null)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Fechar visualização</span>
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 overflow-y-auto">
+              <FollowUpPrintSheet
+                cliente={registroVisualizando.snapshot.cliente}
+                processo={registroVisualizando.snapshot.processo}
+                configEmpresa={configEmpresa}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
