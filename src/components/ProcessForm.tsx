@@ -1,9 +1,12 @@
-import React, { useState } from "react";
-import { PlusCircle } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { PlusCircle, Save, RotateCcw, X } from "lucide-react";
 import { ProcessoCarga } from "../types/followup";
 
 interface ProcessFormProps {
-  onAdicionarProcesso: (novoProcesso: ProcessoCarga) => void;
+  processoInicial?: ProcessoCarga;
+  onAdicionarProcesso?: (novoProcesso: ProcessoCarga) => void;
+  onSalvarProcesso?: (processoAtualizado: ProcessoCarga) => void;
+  onCancelar?: () => void;
 }
 
 const STATUS_INICIAIS = [
@@ -26,7 +29,14 @@ function formatarDataHoraAtual() {
   )}:${pad(agora.getMinutes())}`;
 }
 
-export function ProcessForm({ onAdicionarProcesso }: ProcessFormProps) {
+export function ProcessForm({
+  processoInicial,
+  onAdicionarProcesso,
+  onSalvarProcesso,
+  onCancelar,
+}: ProcessFormProps) {
+  const isEdicao = Boolean(processoInicial);
+
   const [codigo, setCodigo] = useState("");
   const [titulo, setTitulo] = useState("");
   const [classificacao, setClassificacao] = useState("");
@@ -43,11 +53,112 @@ export function ProcessForm({ onAdicionarProcesso }: ProcessFormProps) {
   const [statusInicial, setStatusInicial] = useState("Abertura de Processo");
   const [observacaoInicial, setObservacaoInicial] = useState("");
 
+  const [processoPendenteSalvar, setProcessoPendenteSalvar] =
+    useState<ProcessoCarga | null>(null);
+
+  function carregarValoresIniciais() {
+    if (processoInicial) {
+      setCodigo(processoInicial.codigo || "");
+      setTitulo(processoInicial.titulo || "");
+      setClassificacao(processoInicial.classificacao || "");
+      setInvoice(processoInicial.invoice || "");
+      setExportador(processoInicial.exportador || "");
+      setIncoterm(processoInicial.incoterm || "");
+      setModal(processoInicial.modal || "");
+      setOrigem(processoInicial.origem || "");
+      setDestino(processoInicial.destino || "");
+      setDataEmbarque(processoInicial.dataEmbarque || "");
+      setDataChegada(processoInicial.dataChegada || "");
+      setVideoUrl(processoInicial.videoUrl || "");
+      setPrevisaoEntrega(processoInicial.previsaoEntrega || "");
+      setStatusInicial(processoInicial.statusAtual || "Abertura de Processo");
+      setObservacaoInicial("");
+    } else {
+      setCodigo("");
+      setTitulo("");
+      setClassificacao("");
+      setInvoice("");
+      setExportador("");
+      setIncoterm("");
+      setModal("");
+      setOrigem("");
+      setDestino("");
+      setDataEmbarque("");
+      setDataChegada("");
+      setVideoUrl("");
+      setPrevisaoEntrega("");
+      setStatusInicial("Abertura de Processo");
+      setObservacaoInicial("");
+    }
+    setProcessoPendenteSalvar(null);
+  }
+
+  useEffect(() => {
+    carregarValoresIniciais();
+  }, [processoInicial]);
+
+  function montarProcessoEditado(): ProcessoCarga | null {
+    if (!processoInicial) return null;
+
+    const ultimoEvento =
+      processoInicial.historicoStatus[
+        processoInicial.historicoStatus.length - 1
+      ];
+    const novoStatusAtual =
+      statusInicial !== processoInicial.statusAtual
+        ? statusInicial
+        : ultimoEvento?.status || statusInicial;
+
+    const historicoAtualizado =
+      observacaoInicial.trim() || statusInicial !== processoInicial.statusAtual
+        ? [
+            ...processoInicial.historicoStatus,
+            {
+              id: `ev-${Date.now()}`,
+              dataHora: formatarDataHoraAtual(),
+              status: statusInicial,
+              observacao:
+                observacaoInicial.trim() ||
+                `Dados do processo atualizados (status: "${statusInicial}").`,
+            },
+          ]
+        : processoInicial.historicoStatus;
+
+    return {
+      ...processoInicial,
+      codigo: codigo.trim().toUpperCase(),
+      titulo: titulo.trim(),
+      classificacao: classificacao.trim() || undefined,
+      invoice: invoice.trim() || undefined,
+      exportador: exportador.trim() || undefined,
+      incoterm: incoterm.trim() || undefined,
+      modal: modal.trim() || undefined,
+      origem: origem.trim(),
+      destino: destino.trim(),
+      dataEmbarque: dataEmbarque.trim() || undefined,
+      dataChegada: dataChegada.trim() || undefined,
+      videoUrl: videoUrl.trim() || undefined,
+      previsaoEntrega: previsaoEntrega.trim() || undefined,
+      statusAtual: novoStatusAtual,
+      historicoStatus: historicoAtualizado,
+    };
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!codigo.trim() || !titulo.trim() || !origem.trim() || !destino.trim()) {
       return;
     }
+
+    if (processoInicial && onSalvarProcesso) {
+      const candidato = montarProcessoEditado();
+      if (candidato) {
+        setProcessoPendenteSalvar(candidato);
+      }
+      return;
+    }
+
+    if (!onAdicionarProcesso) return;
 
     const agoraStr = formatarDataHoraAtual();
     const novoProcesso: ProcessoCarga = {
@@ -80,20 +191,13 @@ export function ProcessForm({ onAdicionarProcesso }: ProcessFormProps) {
     };
 
     onAdicionarProcesso(novoProcesso);
-    setCodigo("");
-    setTitulo("");
-    setClassificacao("");
-    setInvoice("");
-    setExportador("");
-    setIncoterm("");
-    setModal("");
-    setOrigem("");
-    setDestino("");
-    setDataEmbarque("");
-    setDataChegada("");
-    setVideoUrl("");
-    setPrevisaoEntrega("");
-    setObservacaoInicial("");
+    carregarValoresIniciais();
+  }
+
+  function confirmarSalvamento() {
+    if (!processoPendenteSalvar || !onSalvarProcesso) return;
+    onSalvarProcesso(processoPendenteSalvar);
+    setProcessoPendenteSalvar(null);
   }
 
   return (
@@ -101,9 +205,11 @@ export function ProcessForm({ onAdicionarProcesso }: ProcessFormProps) {
       onSubmit={handleSubmit}
       className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4"
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-bold text-slate-800">
-          Novo Processo de Importação / Carga
+          {isEdicao
+            ? `Editar Processo — ${processoInicial?.codigo}`
+            : "Novo Processo de Importação / Carga"}
         </h4>
         <span className="text-[11px] text-slate-500">* Campos obrigatórios</span>
       </div>
@@ -258,7 +364,7 @@ export function ProcessForm({ onAdicionarProcesso }: ProcessFormProps) {
 
         <div>
           <label className="block text-[11px] font-semibold uppercase text-slate-600 mb-1">
-            Status Inicial
+            {isEdicao ? "Status Atual" : "Status Inicial"}
           </label>
           <select
             value={statusInicial}
@@ -303,25 +409,85 @@ export function ProcessForm({ onAdicionarProcesso }: ProcessFormProps) {
 
         <div>
           <label className="block text-[11px] font-semibold uppercase text-slate-600 mb-1">
-            Observação Inicial
+            {isEdicao ? "Nota da Alteração (Opcional)" : "Observação Inicial"}
           </label>
           <input
             type="text"
             value={observacaoInicial}
             onChange={(e) => setObservacaoInicial(e.target.value)}
-            placeholder="Ex: Carga coletada e inspecionada na origem."
+            placeholder={
+              isEdicao
+                ? "Ex: Invoice e previsão de chegada ajustadas."
+                : "Ex: Carga coletada e inspecionada na origem."
+            }
             className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-red-600"
           />
         </div>
       </div>
 
-      <div className="flex justify-end">
+      {processoPendenteSalvar && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="text-xs font-semibold text-amber-900">
+            Você tem certeza dessas alterações no processo{" "}
+            <span className="font-mono">{processoPendenteSalvar.codigo}</span>?
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={confirmarSalvamento}
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
+            >
+              Sim
+            </button>
+            <button
+              type="button"
+              onClick={() => setProcessoPendenteSalvar(null)}
+              className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 transition"
+            >
+              Não
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        {isEdicao && (
+          <button
+            type="button"
+            onClick={carregarValoresIniciais}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100 transition"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Desfazer</span>
+          </button>
+        )}
+
+        {isEdicao && onCancelar && (
+          <button
+            type="button"
+            onClick={onCancelar}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100 transition"
+          >
+            <X className="w-4 h-4" />
+            <span>Cancelar</span>
+          </button>
+        )}
+
         <button
           type="submit"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F0000C] text-white text-sm font-semibold hover:opacity-95 transition"
         >
-          <PlusCircle className="w-4 h-4" />
-          <span>Adicionar Processo</span>
+          {isEdicao ? (
+            <>
+              <Save className="w-4 h-4" />
+              <span>Salvar</span>
+            </>
+          ) : (
+            <>
+              <PlusCircle className="w-4 h-4" />
+              <span>Adicionar Processo</span>
+            </>
+          )}
         </button>
       </div>
     </form>

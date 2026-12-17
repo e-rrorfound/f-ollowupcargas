@@ -96,7 +96,7 @@ export function FollowUpPrintSheet({
   return (
     <div
       id="followup-print-area"
-      className="bg-white text-[#1B1C1C] w-[600px] max-w-full mx-auto overflow-hidden print:w-full print:max-w-none print:mx-0 print:overflow-visible"
+      className="bg-white text-[#1B1C1C] w-full max-w-[780px] mx-auto overflow-hidden print:w-full print:max-w-none print:mx-0 print:overflow-visible"
       style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
     >
       {/* Faixa vermelha no topo da página */}
@@ -412,7 +412,6 @@ export function FollowUpPrintSheet({
       {/* Rodapé: imagem /of-alpha.png sem fundo + escrita "alpha" ao lado */}
       <footer className="bg-[#1B1C1C] text-white px-5 py-1.5 flex items-center justify-between gap-2 text-[10px]">
         <span className="text-[#C4C9CC]">
-          {configEmpresa.nomeEmpresa || "Alpha Comércio Exterior"} •{" "}
           {configEmpresa.subtitulo || "Acompanhamento de Importação"}
         </span>
 
