@@ -402,7 +402,7 @@ export function ProcessesPage({
               <Plus className="w-4 h-4" />
               Novo Processo
             </button>
-            {import.meta.env.DEV && (
+            // Linha para pontoenv privado
               <button
                 type="button"
                 onClick={() =>
@@ -415,7 +415,7 @@ export function ProcessesPage({
               >
                 Gerar 80 teste
               </button>
-            )}
+            
             <button
               type="button"
               onClick={() => setModalClienteAberto(true)}
