@@ -402,7 +402,7 @@ export function ProcessesPage({
               <Plus className="w-4 h-4" />
               Novo Processo
             </button>
-            // Linha para pontoenv privado
+            
               <button
                 type="button"
                 onClick={() =>
